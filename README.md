@@ -95,6 +95,22 @@ This means visitors can quickly see that the project is a **complete app archite
 
 ---
 
+## 📸 UI Screenshots
+
+### 1) Dashboard Home — Upload & Start
+![Dashboard Home](./docs/screenshots/01-dashboard-home.png)
+**What this shows:** the dark health/AI dashboard, image upload area, and one-click diagnosis entry point.
+
+### 2) AI Scanning State — Live Feedback
+![Analyzing State](./docs/screenshots/02-analyzing-state.png)
+**What this shows:** the active scan phase with visual feedback so users know the model is processing.
+
+### 3) Diagnosis Result — Insight Card + Probabilities
+![Diagnosis Result](./docs/screenshots/03-diagnosis-result.png)
+**What this shows:** predicted class, confidence score, recommendation text, and class probability bars in one clear report view.
+
+---
+
 ## 🧱 Tech Stack
 
 - **Frontend:** Static UI bundle (`frontend/public`)
