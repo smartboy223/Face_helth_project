@@ -1,0 +1,101 @@
+# Smart Face Diagnosis AI 🧠🩺
+
+Real-time facial condition analysis powered by a trained CNN model, wrapped in a clean web interface for demos, education, and AI portfolio showcasing.
+
+---
+
+## 🎥 Demo Video
+
+<p align="center">
+  <video src="./demo_video.mp4" controls width="900"></video>
+</p>
+
+> If the embedded player does not render in your GitHub view, open the file directly: [demo_video.mp4](./demo_video.mp4)
+
+---
+
+## 🚀 Why This Project Exists
+
+The core idea is to make a **local, explainable AI diagnosis flow** that feels like a real product:
+
+- Upload a face image
+- Run inference using a saved CNN model (`.keras`)
+- Return predicted condition + confidence + class probabilities
+- Present results with medical-style AI UX and metrics
+
+This project is built to communicate both:
+
+- **technical depth** (CNN + backend worker + evaluation pipeline)
+- **product thinking** (UI, feedback loops, reliability, and presentation quality)
+
+---
+
+## 🧠 AI / ML Backbone
+
+- **Model type:** Convolutional Neural Network (CNN), MobileNetV2-style pipeline
+- **Model file:** `cnn_model/improved_face_condition_model.keras`
+- **Classes:** `acne`, `burn`, `exhaustion`, `healthy`
+- **Inference runtime:** Python + TensorFlow
+- **Serving layer:** Node.js backend (`backend/server.js`)
+
+### 📊 Evaluation Snapshot (held-out split)
+
+From `cnn_model/evaluation_metrics.json`:
+
+- **Accuracy:** 71.4%
+- **Precision (macro):** 82.9%
+- **Recall (macro):** 66.7%
+- **F1 (macro):** 64.6%
+
+The evaluation flow explicitly reports **F1**, and can be extended to **F-beta variants** (for example, F3) depending on whether precision or recall should be weighted more heavily for a given use-case.
+
+---
+
+## ✨ Feature Highlights
+
+- 🌙 Dark-mode AI/health-themed dashboard
+- 🧪 Scan animation while inference runs
+- 📈 Softmax probability bars per class
+- 🏷️ Dataset-label support blend for tagged demo images
+- ⚙️ Worker-based inference for better repeated-run performance
+- 🪟 Windows-first startup scripts with auto port fallback
+
+---
+
+## 🧱 Tech Stack
+
+- **Frontend:** Static UI bundle (`frontend/public`)
+- **Backend:** Node.js HTTP server
+- **ML:** Python, TensorFlow, NumPy, scikit-learn
+- **Model Evaluation:** `backend/evaluate.py`
+
+---
+
+## 🗂️ Project Structure
+
+- `run.bat` — one-click launcher on Windows
+- `open-sfd-browser.bat` — opens browser using the active local port
+- `setup-once.bat` — install Python dependencies once
+- `verify-project.bat` — quick integrity check after unzip/copy
+- `backend/` — API server + inference orchestration
+- `frontend/` — production-ready web UI
+- `cnn_model/` — trained model, class labels, evaluation metrics
+- `dataset/` — sample labeled images
+- `demo_video.mp4` — walkthrough and product demo
+
+---
+
+## ▶️ Quick Start (Windows)
+
+1. Install Node.js + Python 3.10–3.12
+2. Run `setup-once.bat`
+3. Run `run.bat`
+4. Open the URL shown in terminal (typically `http://127.0.0.1:4006`)
+
+---
+
+## 🛡️ Notes
+
+- This project is for **AI demonstration and educational use**.
+- It is **not** a certified medical diagnostic system.
+- Always use clinical validation and human expert review for real-world healthcare decisions.

@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Face Diagnosis</title>
+  <style>
+    /* ── Design tokens ─────────────────────────────────────────────── */
+    :root {
+      --bg:          #060c18;
+      --surface:     #0c1628;
+      --surface-2:   #0f1d35;
+      --border:      #1a3252;
+      --border-glow: #0d4f7c;
+      --accent:      #00c8ff;
+      --accent-dim:  #0078a8;
+      --green:       #00e5a0;
+      --green-dim:   #007a55;
+      --amber:       #ffb300;
+      --amber-dim:   #7a5500;
+      --red:         #ff4b6e;
+      --red-dim:     #7a1228;
+      --blue:        #5b9cff;
+      --blue-dim:    #1a3a7a;
+      --text:        #d4eaf8;
+      --text-muted:  #5c88b0;
+      --text-faint:  #2e5070;
+      --font:        'Segoe UI', system-ui, sans-serif;
+      --radius:      12px;
+      --radius-sm:   8px;
+    }
+
+    /* ── Reset ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ── Background grid + glow ────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,200,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,200,255,.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      top: -200px; left: 50%;
+      transform: translateX(-50%);
+      width: 900px; height: 500px;
+      background: radial-gradient(ellipse, rgba(0,120,200,.12) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ────────────────────────────────────────────────────── */
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1rem 1rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* ── Header ────────────────────────────────────────────────────── */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: .75rem 1.25rem;
+      background: linear-gradient(90deg, rgba(0,200,255,.07), rgba(0,200,255,.03));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(8px);
+    }
+    .header-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #00c8ff 0%, #0055aa 100%);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 18px rgba(0,200,255,.45);
+    }
+    .header-icon svg { width: 22px; height: 22px; color: #fff; }
+    .header-title { font-size: 1.15rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--text); }
+    .header-sub { font-size: .7rem; letter-spacing: .08em; color: var(--text-muted); margin-top: 1px; }
+    .header-badge {
+      margin-left: auto;
+      font-size: .6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      padding: .25rem .65rem; border-radius: 999px;
+      background: rgba(0,200,255,.1); border: 1px solid rgba(0,200,255,.3); color: var(--accent);
+    }
+    /* EKG pulse line */
+    .ekg-wrap {
+      flex: 1; max-width: 220px; height: 26px; overflow: hidden;
+      opacity: .45;
+    }
+    .ekg-line {
+      width: 200%; height: 100%;
+      animation: ekg-slide 2.6s linear infinite;
+    }
+    @keyframes ekg-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+    /* ── Main grid ─────────────────────────────────────────────────── */
+    .dashboard {
+      display: grid;
+      gap: .85rem;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 900px) {
+      .dashboard {
+        grid-template-columns: 1.15fr 1.8fr .95fr;
+        grid-template-rows: auto auto;
+      }
+      .panel--upload   { grid-column: 1; grid-row: 1 / span 2; }
+      .panel--report   { grid-column: 2; grid-row: 1; }
+      .panel--metrics  { grid-column: 3; grid-row: 1; }
+      .panel--softmax  { grid-column: 2 / span 2; grid-row: 2; }
+    }
+
+    /* ── Panel base ────────────────────────────────────────────────── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color .3s;
+    }
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0,200,255,.4), transparent);
+    }
+    .panel:hover { border-color: var(--border-glow); }
+    .panel-label {
+      font-size: .625rem; font-weight: 700; letter-spacing: .15em;
+      text-transform: uppercase; color: var(--text-muted);
+      display: flex; align-items: center; gap: .4rem;
+      margin-bottom: .75rem;
+    }
+    .panel-label-dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 5px var(--accent);
+    }
+
+    /* ── Upload panel ──────────────────────────────────────────────── */
+    .upload-zone {
+      position: relative;
+      min-height: 210px;
+      border: 1.5px dashed var(--border-glow);
+      border-radius: var(--radius-sm);
+      background: rgba(0,200,255,.025);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: border-color .25s, background .25s;
+      overflow: hidden;
+      margin-bottom: .85rem;
+    }
+    .upload-zone:hover {
+      border-color: var(--accent);
+      background: rgba(0,200,255,.06);
+    }
+    .upload-zone img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      position: absolute; inset: 0;
+      border-radius: var(--radius-sm);
+    }
+    .upload-zone-overlay {
+      position: absolute; inset: 0; border-radius: var(--radius-sm);
+      background: rgba(0,0,0,.35);
+    }
+    .upload-icon svg { width: 48px; height: 48px; color: var(--accent); opacity: .55; }
+    .upload-hint { font-size: .75rem; color: var(--text-muted); margin-top: .5rem; text-align: center; }
+
+    /* scanning laser during analysis */
+    .scan-laser {
+      position: absolute; left: 0; width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--green), transparent);
+      box-shadow: 0 0 12px var(--green), 0 0 30px rgba(0,229,160,.4);
+      animation: laser-scan 1.8s ease-in-out infinite;
+      z-index: 5;
+    }
+    @keyframes laser-scan {
+      0%   { top: 8%; opacity: 1; }
+      50%  { top: 88%; opacity: .8; }
+      100% { top: 8%; opacity: 1; }
+    }
+    .scan-corners::before, .scan-corners::after {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      border-color: var(--accent); border-style: solid;
+      z-index: 6;
+    }
+    .scan-corners::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+    .scan-corners::after  { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+
+    .file-info { font-size: .68rem; color: var(--text-muted); margin-bottom: .6rem; text-align: center; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ── Buttons ───────────────────────────────────────────────────── */
+    .btn-run {
+      display: block; width: 100%;
+      padding: .72rem 1rem;
+      border: none; border-radius: var(--radius-sm);
+      background: linear-gradient(90deg, #0078a8, #00c8ff);
+      color: #fff; font-size: .72rem; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity .2s, box-shadow .2s;
+      box-shadow: 0 0 14px rgba(0,200,255,.3);
+    }
+    .btn-run:hover:not(:disabled) { opacity: .9; box-shadow: 0 0 22px rgba(0,200,255,.5); }
+    .btn-run:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; }
+    .btn-run.analyzing {
+      background: linear-gradient(90deg, #004a5e, #006a78);
+      animation: btn-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes btn-pulse { 0%,100% { box-shadow: 0 0 10px rgba(0,200,255,.3); } 50% { box-shadow: 0 0 24px rgba(0,200,255,.6); } }
+    .btn-clear {
+      display: block; width: 100%; margin-top: .45rem;
+      background: none; border: none;
+      font-size: .68rem; color: var(--text-muted);
+      text-decoration: underline; cursor: pointer; text-align: center;
+    }
+    .btn-clear:hover { color: var(--text); }
+
+    /* ── Report panel ──────────────────────────────────────────────── */
+    .report-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .85rem; }
+    .report-head-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: rgba(0,200,255,.1); border: 1px solid rgba(0,200,255,.25);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .report-head-icon svg { width: 18px; height: 18px; color: var(--accent); }
+    .report-title { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--text); }
+    .report-sub   { font-size: .68rem; color: var(--text-muted); margin-top: 1px; }
+
+    /* empty state */
+    .report-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 180px; text-align: center; padding: 1.5rem 1rem;
+    }
+    .report-empty svg { width: 40px; height: 40px; color: var(--text-faint); margin-bottom: .75rem; }
+    .report-empty p { font-size: .825rem; color: var(--text-muted); line-height: 1.6; max-width: 240px; }
+
+    /* analyzing state */
+    .report-analyzing {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 180px; text-align: center; gap: .65rem; padding: 1.5rem;
+    }
+    .ai-spinner {
+      width: 52px; height: 52px;
+      border: 2.5px solid rgba(0,200,255,.12);
+      border-top-color: var(--accent);
+      border-right-color: var(--green);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .report-analyzing p { font-size: .82rem; color: var(--text-muted); }
+    .report-analyzing strong { color: var(--accent); font-size: .9rem; display: block; }
+
+    /* result state */
+    .result-content { display: flex; flex-direction: column; gap: .85rem; }
+
+    .status-badge {
+      display: inline-flex; align-items: center; gap: .45rem;
+      padding: .35rem .9rem;
+      border-radius: 999px;
+      font-size: .65rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em;
+    }
+    .status-badge .dot { width: 6px; height: 6px; border-radius: 50%; animation: dot-blink 1.6s ease infinite; }
+    @keyframes dot-blink { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+    .badge-clear     { background: rgba(0,229,160,.12); border: 1px solid rgba(0,229,160,.35); color: var(--green); }
+    .badge-clear .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .badge-attention { background: rgba(255,179,0,.1); border: 1px solid rgba(255,179,0,.3); color: var(--amber); }
+    .badge-attention .dot { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+    .badge-urgent    { background: rgba(255,75,110,.12); border: 1px solid rgba(255,75,110,.35); color: var(--red); }
+    .badge-urgent .dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .badge-rest      { background: rgba(91,156,255,.1); border: 1px solid rgba(91,156,255,.3); color: var(--blue); }
+    .badge-rest .dot { background: var(--blue); box-shadow: 0 0 6px var(--blue); }
+
+    .result-condition-label { font-size: .6rem; text-transform: uppercase; letter-spacing: .14em; color: var(--text-muted); margin-bottom: .2rem; }
+    .result-condition { font-size: 2rem; font-weight: 900; text-transform: capitalize; letter-spacing: -.02em; }
+
+    .result-rec-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: .85rem 1rem;
+    }
+    .result-rec-label { font-size: .58rem; text-transform: uppercase; letter-spacing: .14em; color: var(--text-muted); margin-bottom: .4rem; }
+    .result-rec-text { font-size: .82rem; line-height: 1.65; color: var(--text); }
+    /* typewriter */
+    .typewriter { border-right: 2px solid var(--accent); animation: cursor-blink .75s step-end infinite; }
+    @keyframes cursor-blink { 0%,100% { border-color: var(--accent); } 50% { border-color: transparent; } }
+
+    .conf-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .conf-label { font-size: .6rem; text-transform: uppercase; letter-spacing: .12em; color: var(--text-muted); }
+    .conf-value { font-size: 1.6rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .conf-bar-wrap { height: 5px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: .35rem; }
+    .conf-bar { height: 100%; border-radius: 999px; transition: width 1s cubic-bezier(.4,0,.2,1); }
+
+    .scan-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; font-size: .62rem; color: var(--text-faint); font-family: ui-monospace, monospace; }
+    .scan-meta span { background: rgba(0,200,255,.05); border: 1px solid var(--border); border-radius: 4px; padding: .1rem .45rem; }
+
+    /* ── Metrics panel ─────────────────────────────────────────────── */
+    .metric-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+    .metric-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: .5rem .75rem;
+    }
+    .metric-name { font-size: .72rem; color: var(--text-muted); }
+    .metric-val  { font-size: .95rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+    .metric-foot { margin-top: .6rem; font-size: .58rem; color: var(--text-faint); line-height: 1.5; text-align: right; }
+    .metrics-empty { font-size: .75rem; color: var(--text-faint); text-align: center; padding: 1.2rem 0; line-height: 1.6; }
+
+    /* ── Softmax panel ─────────────────────────────────────────────── */
+    .prob-rows { display: flex; flex-direction: column; gap: .75rem; }
+    .prob-row  { display: grid; grid-template-columns: 6.5rem 1fr 3.5rem; align-items: center; gap: .65rem; }
+    .prob-label { font-size: .78rem; font-weight: 600; text-transform: capitalize; color: var(--text); }
+    .prob-bar-wrap { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
+    .prob-bar { height: 100%; border-radius: 999px; transition: width 1s cubic-bezier(.4,0,.2,1); width: 0%; }
+    .prob-pct { font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-muted); text-align: right; }
+
+    /* bar colors per class */
+    .bar-healthy    { background: linear-gradient(90deg, #007a55, var(--green)); box-shadow: 0 0 6px rgba(0,229,160,.4); }
+    .bar-acne       { background: linear-gradient(90deg, #7a5500, var(--amber)); box-shadow: 0 0 6px rgba(255,179,0,.4); }
+    .bar-burn       { background: linear-gradient(90deg, #7a1228, var(--red));   box-shadow: 0 0 6px rgba(255,75,110,.4); }
+    .bar-exhaustion { background: linear-gradient(90deg, #1a3a7a, var(--blue));  box-shadow: 0 0 6px rgba(91,156,255,.4); }
+
+    /* condition text colors */
+    .text-healthy    { color: var(--green); text-shadow: 0 0 20px rgba(0,229,160,.4); }
+    .text-acne       { color: var(--amber); text-shadow: 0 0 20px rgba(255,179,0,.4); }
+    .text-burn       { color: var(--red);   text-shadow: 0 0 20px rgba(255,75,110,.4); }
+    .text-exhaustion { color: var(--blue);  text-shadow: 0 0 20px rgba(91,156,255,.4); }
+
+    /* ── Error banner ──────────────────────────────────────────────── */
+    .error-banner {
+      background: rgba(255,75,110,.09); border: 1px solid rgba(255,75,110,.3);
+      color: var(--red); font-size: .78rem; border-radius: var(--radius-sm);
+      padding: .6rem .85rem; display: flex; align-items: center; gap: .5rem;
+    }
+
+    /* ── Misc ───────────────────────────────────────────────────────── */
+    input[type=file] { display: none; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+    .fade-in { animation: fadeIn .35s ease; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Header ─────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/>
+      </svg>
+    </div>
+    <div>
+      <div class="header-title">Smart Face Diagnosis</div>
+      <div class="header-sub">AI · CNN · Local Inference</div>
+    </div>
+    <div class="ekg-wrap" aria-hidden="true">
+      <!-- repeating EKG path so the slide loop looks seamless -->
+      <svg class="ekg-line" viewBox="0 0 440 26" fill="none" preserveAspectRatio="none">
+        <polyline points="0,13 30,13 40,4 50,22 58,4 66,22 74,13 100,13 110,4 120,22 128,4 136,22 144,13 170,13 180,4 190,22 198,4 206,22 214,13 240,13 250,4 260,22 268,4 276,22 284,13 310,13 320,4 330,22 338,4 346,22 354,13 380,13 390,4 400,22 408,4 416,22 424,13 440,13"
+          stroke="#00e5a0" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="header-badge">AI Powered</div>
+  </header>
+
+  <!-- ── Error banner ────────────────────────────────────────────────── -->
+  <div id="error-banner" class="error-banner" style="display:none">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <span id="error-text"></span>
+  </div>
+
+  <!-- ── Dashboard grid ─────────────────────────────────────────────── -->
+  <div class="dashboard">
+
+    <!-- Upload panel -->
+    <section class="panel panel--upload">
+      <div class="panel-label"><span class="panel-label-dot"></span>Active Diagnosis</div>
+
+      <div class="upload-zone" id="upload-zone" onclick="handleZoneClick()" role="button" tabindex="0" aria-label="Click to upload face image">
+        <img id="preview-img" src="" alt="Preview" style="display:none" />
+        <div class="upload-zone-overlay" id="preview-overlay" style="display:none"></div>
+        <div class="upload-icon" id="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+        <p class="upload-hint" id="upload-hint">Click to upload a face image</p>
+        <div class="scan-laser" id="scan-laser" style="display:none"></div>
+        <!-- scan corner brackets shown during analyzing -->
+        <div class="scan-corners" id="scan-corners" style="display:none;position:absolute;inset:0;pointer-events:none"></div>
+      </div>
+
+      <p class="file-info" id="file-info"></p>
+
+      <button class="btn-run" id="btn-run" onclick="handleRunDiagnosis()">
+        Run Diagnosis
+      </button>
+      <button class="btn-clear" id="btn-clear" style="display:none" onclick="handleClear()">
+        Clear &amp; upload another
+      </button>
+      <input type="file" id="file-input" accept="image/*" onchange="handleFileChange(event)" />
+    </section>
+
+    <!-- Diagnostic report -->
+    <section class="panel panel--report">
+      <div class="report-head">
+        <div class="report-head-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="report-title">Diagnostic Report</div>
+          <div class="report-sub" id="report-sub">Upload an image and run diagnosis</div>
+        </div>
+      </div>
+      <div id="report-body">
+        <!-- filled by JS -->
+        <div class="report-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064"/>
+          </svg>
+          <p>Upload a photo and tap <strong style="color:var(--accent)">Run Diagnosis</strong> — or press the button without selecting a file to use a random image from the dataset.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model metrics -->
+    <section class="panel panel--metrics">
+      <div class="panel-label"><span class="panel-label-dot"></span>Model Performance</div>
+      <div id="metrics-body">
+        <p class="metrics-empty">Loading metrics…</p>
+      </div>
+    </section>
+
+    <!-- Softmax probabilities -->
+    <section class="panel panel--softmax">
+      <div class="panel-label"><span class="panel-label-dot"></span>Softmax Probabilities</div>
+      <div class="prob-rows" id="prob-rows">
+        <!-- filled by JS, shown with 0% bars initially -->
+      </div>
+    </section>
+
+  </div><!-- /dashboard -->
+</div><!-- /app -->
+
+<script>
+  /* ── File picker (original logic preserved) ──────────────────────── */
+  (function () {
+    var DB_NAME = 'smart-face-diagnosis-fs', STORE = 'handles';
+    var KEY_DATASET = 'dataset', KEY_ROOT = 'projectRoot';
+    var IMAGE_TYPES = [{ description: 'Images', accept: { 'image/jpeg': ['.jpg','.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'], 'image/gif': ['.gif'], 'image/bmp': ['.bmp'] } }];
+    function openDb() { return new Promise(function(res,rej){ var r=indexedDB.open(DB_NAME,1); r.onerror=function(){rej(r.error);}; r.onupgradeneeded=function(){r.result.createObjectStore(STORE);}; r.onsuccess=function(){res(r.result);}; }); }
+    function idbGet(k){ return openDb().then(function(db){ return new Promise(function(res,rej){ var tx=db.transaction(STORE,'readonly'); var r=tx.objectStore(STORE).get(k); r.onsuccess=function(){res(r.result);}; r.onerror=function(){rej(r.error);}; }); }); }
+    function idbSet(k,v){ return openDb().then(function(db){ return new Promise(function(res,rej){ var tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(v,k); tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);}; }); }); }
+    function assign(input,file){ var dt=new DataTransfer(); dt.items.add(file); input.files=dt.files; input.dispatchEvent(new Event('change',{bubbles:true})); }
+    async function ensurePerm(h){ if(!h||typeof h.queryPermission!=='function')return false; var q=await h.queryPermission({mode:'read'}); if(q==='granted')return true; if(typeof h.requestPermission==='function'){q=await h.requestPermission({mode:'read'});return q==='granted';} return false; }
+    async function pickDir(input,h){ var hs=await window.showOpenFilePicker({multiple:false,types:IMAGE_TYPES,startIn:h}); if(!hs||!hs.length)return; assign(input,await hs[0].getFile()); }
+    async function pickDl(input){ var hs=await window.showOpenFilePicker({multiple:false,types:IMAGE_TYPES,startIn:'downloads'}); if(!hs||!hs.length)return; assign(input,await hs[0].getFile()); }
+    window.__sfdPickImage = async function(input){ if(!input)return; if(typeof window.showOpenFilePicker!=='function'){input.click();return;}
+      async function tryDir(key){ try{var h=await idbGet(key);if(!h)return false;if(!(await ensurePerm(h)))return false;await pickDir(input,h);return true;}catch(e){if(e&&e.name==='AbortError')throw e;return false;} }
+      try{ if(await tryDir(KEY_DATASET))return; if(await tryDir(KEY_ROOT))return;
+        if(typeof window.showDirectoryPicker==='function'){
+          try{var ds=await window.showDirectoryPicker({id:'sfd-dataset',mode:'read'});await idbSet(KEY_DATASET,ds);await pickDir(input,ds);return;}catch(e){if(e&&e.name==='AbortError'){/*fall*/}else{/*fall*/}}
+          try{var rt=await window.showDirectoryPicker({id:'sfd-project-root',mode:'read'});await idbSet(KEY_ROOT,rt);await pickDir(input,rt);return;}catch(e2){if(e2&&e2.name==='AbortError'){/*fall*/}}
+        }
+        try{await pickDl(input);return;}catch(e3){if(e3&&e3.name==='AbortError')return;}
+      }catch(err){if(err&&err.name==='AbortError')return;}
+      input.click();
+    };
+  })();
+
+  /* ── App state ───────────────────────────────────────────────────── */
+  var state = { view: 'home', file: null, previewUrl: null, result: null };
+
+  /* ── DOM refs ────────────────────────────────────────────────────── */
+  var $zone    = document.getElementById('upload-zone');
+  var $preview = document.getElementById('preview-img');
+  var $overlay = document.getElementById('preview-overlay');
+  var $icon    = document.getElementById('upload-icon');
+  var $hint    = document.getElementById('upload-hint');
+  var $laser   = document.getElementById('scan-laser');
+  var $corners = document.getElementById('scan-corners');
+  var $fileInp = document.getElementById('file-input');
+  var $fileInfo= document.getElementById('file-info');
+  var $btnRun  = document.getElementById('btn-run');
+  var $btnClr  = document.getElementById('btn-clear');
+  var $report  = document.getElementById('report-body');
+  var $reportSub = document.getElementById('report-sub');
+  var $metrics = document.getElementById('metrics-body');
+  var $probRows= document.getElementById('prob-rows');
+  var $errBan  = document.getElementById('error-banner');
+  var $errTxt  = document.getElementById('error-text');
+
+  var CLASSES = ['healthy','acne','burn','exhaustion'];
+
+  /* ── Init probability rows ──────────────────────────────────────── */
+  (function initProbs(){
+    $probRows.innerHTML = CLASSES.map(function(cls){
+      return '<div class="prob-row" id="pr-'+cls+'">'
+        + '<span class="prob-label">'+cls.charAt(0).toUpperCase()+cls.slice(1)+'</span>'
+        + '<div class="prob-bar-wrap"><div class="prob-bar bar-'+cls+'" id="bar-'+cls+'" style="width:0%"></div></div>'
+        + '<span class="prob-pct" id="pct-'+cls+'">0.0%</span>'
+        + '</div>';
+    }).join('');
+  })();
+
+  /* ── Load metrics ────────────────────────────────────────────────── */
+  fetch('/api/metrics').then(function(r){return r.json();}).then(function(m){
+    if(m.error){
+      $metrics.innerHTML='<p class="metrics-empty">No metrics file.<br>Run <code style="color:var(--accent)">python backend/evaluate.py</code></p>';
+      return;
+    }
+    $metrics.innerHTML = [
+      {n:'Accuracy', v:m.accuracy}, {n:'Precision', v:m.precision_macro},
+      {n:'Recall',   v:m.recall_macro}, {n:'F1 Score', v:m.f1_macro}
+    ].map(function(row){
+      return '<li class="metric-item"><span class="metric-name">'+row.n+'</span>'
+           + '<span class="metric-val">'+(row.v*100).toFixed(1)+'%</span></li>';
+    }).join('');
+    $metrics.innerHTML = '<ul class="metric-list">'+$metrics.innerHTML+'</ul>'
+      + '<div class="metric-foot">'
+      + (m.test_samples ? 'Evaluated on '+m.test_samples+' samples<br>' : '')
+      + (m.generated_at ? 'Generated: '+new Date(m.generated_at).toLocaleDateString() : '')
+      + '</div>';
+  }).catch(function(){
+    $metrics.innerHTML='<p class="metrics-empty">Could not load metrics.</p>';
+  });
+
+  /* ── File pick ───────────────────────────────────────────────────── */
+  function handleZoneClick(){
+    if(state.view==='analyzing') return;
+    if(typeof window.__sfdPickImage==='function') window.__sfdPickImage($fileInp);
+    else $fileInp.click();
+  }
+  function handleFileChange(e){
+    var f = e.target.files && e.target.files[0];
+    if(!f) return;
+    state.file = f;
+    var reader = new FileReader();
+    reader.onloadend = function(){ state.previewUrl = reader.result; renderUploadZone(); };
+    reader.readAsDataURL(f);
+    state.view = 'home';
+    renderReport();
+  }
+  $zone.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' ') handleZoneClick(); });
+
+  /* ── Render helpers ──────────────────────────────────────────────── */
+  function setError(msg){
+    if(msg){ $errBan.style.display='flex'; $errTxt.textContent=msg; }
+    else   { $errBan.style.display='none'; $errTxt.textContent=''; }
+  }
+
+  function renderUploadZone(){
+    var hasImg = !!state.previewUrl;
+    var scanning = state.view==='analyzing';
+    $preview.src = hasImg ? state.previewUrl : '';
+    $preview.style.display = hasImg ? 'block' : 'none';
+    $overlay.style.display = hasImg ? 'block' : 'none';
+    $icon.style.display    = hasImg ? 'none'  : 'flex';
+    $hint.style.display    = hasImg ? 'none'  : 'block';
+    $laser.style.display   = (hasImg && scanning) ? 'block' : 'none';
+    $corners.style.display = (hasImg && scanning) ? 'block' : 'none';
+
+    if(state.file){
+      $fileInfo.textContent = state.file.name + '  ' + (state.file.size/1024/1024).toFixed(1)+' MB';
+    } else if(state.result && state.result.sample_filename){
+      $fileInfo.textContent = state.result.sample_filename + '  (random from dataset/)';
+    } else {
+      $fileInfo.textContent = '';
+    }
+
+    $btnRun.disabled = scanning;
+    $btnRun.textContent = scanning ? 'ANALYZING…' : 'RUN DIAGNOSIS';
+    $btnRun.className = 'btn-run' + (scanning ? ' analyzing' : '');
+    $btnClr.style.display = (hasImg || state.result) ? 'block' : 'none';
+  }
+
+  function conditionColorClass(c){
+    return 'text-'+(c||'healthy').toLowerCase().replace(/[^a-z]/g,'');
+  }
+  function badgeClass(status){
+    var s = (status||'').toLowerCase();
+    if(s.includes('clear'))    return 'badge-clear';
+    if(s.includes('attention')|| s.includes('acne'))   return 'badge-attention';
+    if(s.includes('urgent')  || s.includes('burn'))    return 'badge-urgent';
+    return 'badge-rest';
+  }
+  function confBarClass(c){
+    var m = {'healthy':'bar-healthy','acne':'bar-acne','burn':'bar-burn','exhaustion':'bar-exhaustion'};
+    return m[(c||'').toLowerCase()] || 'bar-healthy';
+  }
+
+  var _typewriterTimer = null;
+  function typewriterEffect(el, text, speed){
+    clearInterval(_typewriterTimer);
+    el.textContent = '';
+    el.classList.add('typewriter');
+    var i = 0;
+    _typewriterTimer = setInterval(function(){
+      if(i < text.length){ el.textContent += text[i]; i++; }
+      else { clearInterval(_typewriterTimer); el.classList.remove('typewriter'); }
+    }, speed || 18);
+  }
+
+  function renderReport(){
+    if(state.view==='home'){
+      $reportSub.textContent = 'Upload an image and run diagnosis';
+      $report.innerHTML = '<div class="report-empty">'
+        +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064"/></svg>'
+        +'<p>Upload a photo and tap <strong style="color:var(--accent)">Run Diagnosis</strong> — or press the button without selecting a file for a random dataset image.</p></div>';
+      renderProbs(null);
+      return;
+    }
+    if(state.view==='analyzing'){
+      $reportSub.textContent = 'Running CNN model…';
+      $report.innerHTML = '<div class="report-analyzing">'
+        +'<div class="ai-spinner"></div>'
+        +'<div><strong>Analyzing image</strong><span>Running local CNN model — first run may take a moment.</span></div>'
+        +'</div>';
+      return;
+    }
+    /* result */
+    var r = state.result;
+    if(!r) return;
+    var cc = conditionColorClass(r.primary_condition);
+    var bc = badgeClass(r.status);
+    var conf = Math.min(100, Math.max(0, r.confidence || 0));
+    $reportSub.textContent = 'CNN output — read summary';
+
+    $report.innerHTML = '<div class="result-content fade-in">'
+
+      /* status badge */
+      +'<div><span class="status-badge '+bc+'"><span class="dot"></span>'+esc(r.status)+'</span></div>'
+
+      /* condition */
+      +'<div><div class="result-condition-label">Predicted Condition</div>'
+      +'<div class="result-condition '+cc+'" id="res-condition">'+esc(r.primary_condition||'')+'</div></div>'
+
+      /* recommendation box */
+      +'<div class="result-rec-box">'
+      +'<div class="result-rec-label">AI Summary &amp; Guidance</div>'
+      +'<div class="result-rec-text" id="res-rec-text"></div>'
+      +'</div>'
+
+      /* confidence */
+      +'<div><div class="conf-row">'
+      +'<span class="conf-label">Model Confidence</span>'
+      +'<span class="conf-value '+cc+'" id="res-conf">'+conf+'%</span>'
+      +'</div>'
+      +'<div class="conf-bar-wrap"><div class="conf-bar '+confBarClass(r.primary_condition)+'" id="res-conf-bar" style="width:0%"></div></div>'
+      +'</div>'
+
+      /* scan meta */
+      +'<div class="scan-meta">'
+      +'<span>'+esc(r.scan_id||'—')+'</span>'
+      +'<span>'+(r.timestamp ? new Date(r.timestamp).toLocaleString() : '')+'</span>'
+      +'</div>'
+
+      +'</div>';
+
+    /* animate confidence bar after paint */
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      var bar = document.getElementById('res-conf-bar');
+      if(bar) bar.style.width = conf+'%';
+    });});
+
+    /* typewriter for recommendation */
+    var recEl = document.getElementById('res-rec-text');
+    if(recEl && r.recommendation) typewriterEffect(recEl, r.recommendation, 14);
+
+    renderProbs(r.metrics);
+  }
+
+  function renderProbs(metrics){
+    CLASSES.forEach(function(cls){
+      var score = (metrics && metrics[cls] && typeof metrics[cls].score === 'number') ? metrics[cls].score : 0;
+      var pct = (score * 100).toFixed(1);
+      var bar = document.getElementById('bar-'+cls);
+      var pctEl = document.getElementById('pct-'+cls);
+      if(bar) { requestAnimationFrame(function(){ requestAnimationFrame(function(){ bar.style.width = (score*100)+'%'; }); }); }
+      if(pctEl) pctEl.textContent = pct+'%';
+    });
+  }
+
+  /* ── Run diagnosis ───────────────────────────────────────────────── */
+  async function handleRunDiagnosis(){
+    if(state.view==='analyzing') return;
+    setError(null);
+    state.view = 'analyzing';
+    renderUploadZone();
+    renderReport();
+
+    try {
+      var res, json;
+      if(state.file){
+        var fd = new FormData();
+        fd.append('image', state.file, state.file.name);
+        res = await fetch('/api/diagnose', { method:'POST', body: fd });
+      } else {
+        res = await fetch('/api/diagnose-random', { method:'POST' });
+      }
+      json = await res.json().catch(function(){ return {}; });
+      if(!res.ok) throw new Error(json.error || 'Request failed ('+res.status+')');
+
+      if(!state.file && json.sample_relpath){
+        /* show dataset image */
+        state.previewUrl = '/api/dataset-image?rel='+encodeURIComponent(json.sample_relpath);
+      }
+      state.result = json;
+      state.view = 'result';
+    } catch(err){
+      setError(err instanceof Error ? err.message : 'Analysis failed');
+      state.view = 'home';
+    }
+
+    renderUploadZone();
+    renderReport();
+  }
+
+  /* ── Clear ────────────────────────────────────────────────────────── */
+  function handleClear(){
+    clearInterval(_typewriterTimer);
+    state = { view:'home', file:null, previewUrl:null, result:null };
+    $fileInp.value = '';
+    setError(null);
+    renderUploadZone();
+    renderReport();
+  }
+
+  /* ── Escape helper ───────────────────────────────────────────────── */
+  function esc(s){
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  /* ── Initial render ──────────────────────────────────────────────── */
+  renderUploadZone();
+</script>
+</body>
+</html>
