@@ -7,10 +7,14 @@ Real-time facial condition analysis powered by a trained CNN model, wrapped in a
 ## 🎥 Demo Video
 
 <p align="center">
-  <video src="./demo_video.mp4" controls width="900"></video>
+  <a href="./demo_video.mp4">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Demo%20Video-Click%20to%20Play-00C8FF?style=for-the-badge&logo=video&logoColor=white" alt="Watch demo video" />
+  </a>
 </p>
 
-> If the embedded player does not render in your GitHub view, open the file directly: [demo_video.mp4](./demo_video.mp4)
+<p align="center">
+  GitHub does not always render embedded video in README. Click the button above to play the demo instantly.
+</p>
 
 ---
 
