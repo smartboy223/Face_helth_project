@@ -66,6 +66,35 @@ The evaluation flow explicitly reports **F1**, and can be extended to **F-beta v
 
 ---
 
+## 🎨 Frontend Experience (What Users Actually See)
+
+This project is not only an ML script; it delivers a **real UI flow** that people can interact with:
+
+- 🖼️ **Live image preview panel** with upload click-zone
+- 🔬 **Scanning laser effect** while diagnosis is running
+- 🧾 **Diagnostic report card** with status badge, confidence meter, and recommendation text
+- 📊 **Animated softmax bars** for all classes (`healthy`, `acne`, `burn`, `exhaustion`)
+- 💡 **Health + AI visual language** (dark mode, cyan glow, medical pulse cues)
+
+### 🔗 Frontend Files You Can Open
+
+- Main page: [`frontend/public/index.html`](./frontend/public/index.html)
+- Compiled JS app logic: [`frontend/public/assets/index-BFeGcSnZ.js`](./frontend/public/assets/index-BFeGcSnZ.js)
+- Compiled styles: [`frontend/public/assets/index-1ukFasjy.css`](./frontend/public/assets/index-1ukFasjy.css)
+
+### 🧠 Frontend + Backend Contract
+
+The UI talks directly to the backend APIs:
+
+- `POST /api/diagnose` — analyze uploaded image
+- `POST /api/diagnose-random` — run a random sample from dataset
+- `GET /api/metrics` — load evaluation metrics into the dashboard
+- `GET /api/dataset-image` — fetch dataset image preview
+
+This means visitors can quickly see that the project is a **complete app architecture**, not just “promises and text”.
+
+---
+
 ## 🧱 Tech Stack
 
 - **Frontend:** Static UI bundle (`frontend/public`)
